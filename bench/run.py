@@ -265,7 +265,7 @@ def run_one(task: dict, model: str, retriever: Retriever | None, pricing: dict,
     p = pricing.get(model, {})
     cost = (pin * p.get("in", 0) + pout * p.get("out", 0)) / 1_000_000 if p else None
 
-    rec.update({"correct": ok, "why": why, "pred": r["text"][:600],
+    rec.update({"correct": ok, "why": why, "pred": r["text"],
                 "answer": task["answer"], "latency_s": round(r["latency_s"], 3),
                 "prompt_tokens": pin, "completion_tokens": pout, "cost_usd": cost,
                 "finish": r["finish"]})
