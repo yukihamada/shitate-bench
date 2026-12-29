@@ -201,6 +201,7 @@ def chat(model: str, messages: list[dict], max_tokens: int = 2500,
                "temperature": temperature}
     if os.environ.get("NO_THINK"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
+        payload["reasoning_effort"] = "none"
     body = json.dumps(payload).encode()
     last = None
     for attempt in range(retries):
