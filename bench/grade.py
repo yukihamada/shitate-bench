@@ -112,7 +112,7 @@ def _has_num(text: str, want: float, tol: float) -> bool:
     return any(abs(v - want) <= tol for v in _nums(text))
 
 
-_LEAVE_CUE = re.compile(r"答え|結論|回答|付与すべき|付与され|付与日数|日数は|日数：|日数:|です|となります|→|boxed")
+_LEAVE_CUE = re.compile(r"答え|結論|回答|合計|付与すべき|付与され|付与日数|日数は|日数：|日数:|です|となります|→|boxed")
 _LEAVE_STANDALONE = re.compile(r"^[\s*_`>#$\\\-:：]*(\d+)\s*(?:日|労働日)[\s*_`$。.]*$")
 _LEAVE_ARTICLE = re.compile(
     r"第?\s*[0-9一二三四五六七八九十百]+\s*条(?:の[0-9一二三四五六七八九十]+)?"
@@ -144,9 +144,12 @@ def final_leave_days(pred: str) -> int | None:
         m = _LEAVE_STANDALONE.match(s)
         if m:
             return int(m.group(1))
-        if not _LEAVE_CUE.search(s):
+        if not (_LEAVE_CUE.search(s) or "＝" in s or "=" in s):
             continue
         q = _LEAVE_ARTICLE.sub(" ", s)
+        # 「10日 ＋ 4日 ＝ 14日」のような計算式は、等号の右側だけを見る。
+        if "＝" in q or "=" in q:
+            q = re.split(r"[＝=]", q)[-1]
         # 「5日以上」「3日未満」のような要件・範囲の表現は結論の日数ではない。
         q = re.sub(r"\d+\s*(?:日|労働日)\s*(?:以上|以下|未満|以内|を超え|超え)", " ", q)
         m = re.findall(r"(\d+)\s*(?:日|労働日)", q)
