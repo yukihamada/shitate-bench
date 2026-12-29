@@ -112,6 +112,53 @@ def _has_num(text: str, want: float, tol: float) -> bool:
     return any(abs(v - want) <= tol for v in _nums(text))
 
 
+_LEAVE_CUE = re.compile(r"答え|結論|回答|付与すべき|付与され|付与日数|日数は|日数：|日数:|です|となります|→|boxed")
+_LEAVE_STANDALONE = re.compile(r"^[\s*_`>#$\\\-:：]*(\d+)\s*(?:日|労働日)[\s*_`$。.]*$")
+_LEAVE_ARTICLE = re.compile(
+    r"第?\s*[0-9一二三四五六七八九十百]+\s*条(?:の[0-9一二三四五六七八九十]+)?"
+    r"(?:第?\s*[0-9一二三四五六七八九十百]+\s*項)?"
+)
+
+
+def final_leave_days(pred: str) -> int | None:
+    """年次有給休暇の回答から最終回答の日数だけを取り出す。
+
+    本文中の表や計算途中に正解日数が現れても、最後の結論が別の日数なら不正解。
+    表行・補足節は結論ではないので除き、末尾の文から「答え」等の目印が
+    付いた文（または日数だけの行）を探す。
+    """
+    t = pred.replace("**", "").replace("$", "")
+    t = re.sub(r"\\boxed\{(.*?)\}", r" 答え \1 ", t)
+    t = re.sub(r"\\text\{([^}]*)\}", r"\1", t)
+    t = t.replace("\\,", "").replace("{,}", ",").replace("\\", "")
+    lines = [l for l in t.split("\n") if not l.lstrip().startswith("|")]
+    cut = len(lines)
+    for i, l in enumerate(lines):
+        if re.match(r"\s*(#{1,4}\s*)?(補足|注意点?|注記|参考|なお|※)", l):
+            cut = i
+            break
+    sents = [s.strip() for s in re.split(r"[。\n]", "\n".join(lines[:cut])) if s.strip()]
+    for s in reversed(sents):
+        if re.match(r"\s*[（(]?※", s):
+            continue
+        m = _LEAVE_STANDALONE.match(s)
+        if m:
+            return int(m.group(1))
+        if not _LEAVE_CUE.search(s):
+            continue
+        q = _LEAVE_ARTICLE.sub(" ", s)
+        # 「5日以上」「3日未満」のような要件・範囲の表現は結論の日数ではない。
+        q = re.sub(r"\d+\s*(?:日|労働日)\s*(?:以上|以下|未満|以内|を超え|超え)", " ", q)
+        m = re.findall(r"(\d+)\s*(?:日|労働日)", q)
+        if m:
+            return int(m[-1])
+        k = [kanji_num(x) for x in re.findall(rf"({KANJI_NUM_RE})\s*日", q)]
+        k = [x for x in k if x is not None]
+        if k:
+            return k[-1]
+    return None
+
+
 # ---------------------------------------------------------------------------
 # 業種別採点
 # ---------------------------------------------------------------------------
@@ -202,12 +249,9 @@ def grade(task: dict, pred: str) -> tuple[bool, str]:
     # --- 労務: 年次有給休暇の日数 ---
     if kind == "labor_leave":
         want = int(task["answer"])
-        # 「20日」「二十日」どちらも読む。条番号の数字を拾わないよう条引用を除去。
-        q = re.sub(r"第?[0-9一二三四五六七八九十百]+条(?:の[0-9一二三四五六七八九十]+)?(?:第?[0-9一二三四五六七八九十]+項)?", " ", p)
-        days = [int(x) for x in re.findall(r"(\d+)\s*(?:日|労働日)", q)]
-        days += [kanji_num(m) for m in re.findall(rf"({KANJI_NUM_RE})\s*日", q) if kanji_num(m) is not None]
-        ok = want in days
-        return ok, f"want={want} got={days[:6]}"
+        got = final_leave_days(p)
+        ok = got == want
+        return ok, f"want={want} got={got}"
 
     # --- 労務: 平均賃金 ---
     if kind == "labor_avgwage":

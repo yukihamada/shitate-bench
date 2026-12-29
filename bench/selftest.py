@@ -62,6 +62,23 @@ def main() -> int:
         if ok:
             fails += 1
             print(f"WRONG-ACCEPTED {t['id']} {t['kind']}: {wrong_answer(t)}")
+    # 有給休暇: 本文の表や計算途中に正解日数があっても、最後の結論が別なら不正解。
+    # （2026-12-29 に実測ログで見つかった誤判定の回帰テスト）
+    for t in tasks:
+        if t["kind"] != "labor_leave":
+            continue
+        a = int(t["answer"])
+        traps = [
+            f"| 6年6箇月以上 | {a}日 |\n\n**答え：{a + 3}日**",
+            f"6年6箇月以上は{a}日です。\n\nしたがって、付与すべき年次有給休暇の日数は **{a + 3}日** です。",
+            f"計算途中の値は{a}日。\n\n**答え：{a + 3}日**\n\n### 補足\n参考: {a}日",
+            f"$$\n\\boxed{{{a + 3}\\ \\text{{日}}}}\n$$\n\n（参考：{a}日）",
+        ]
+        for trap in traps:
+            ok, _ = G.grade(t, trap)
+            if ok:
+                fails += 1
+                print(f"TRAP-ACCEPTED {t['id']} {t['kind']}: {trap!r}")
     # 決定性
     again = T.generate_all(per_kind=per)
     if json.dumps(tasks, ensure_ascii=False, sort_keys=True) != json.dumps(again, ensure_ascii=False, sort_keys=True):
